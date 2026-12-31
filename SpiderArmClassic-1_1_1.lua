@@ -1244,6 +1244,58 @@ end
 description(AutomationInfo, "Rates", "CPS means clicks per second. WPS means wins per second. Choose a lane and set WPS in Wins. "
     .. "These are configured targets. Actual rates are not measured.")
 
+-- 12.1 — Auto Rebirth
+do
+    local rebirth = section(Tabs.Automation, "Auto Rebirth")
+    local token, status = 0, nil
+
+    local function readLabel()
+        local node = Player:FindFirstChildOfClass("PlayerGui")
+        for _, name in ipairs({"MainGui", "RebirthMenu", "ProgressBar", "LevelLabel"}) do
+            node = node and node:FindFirstChild(name)
+        end
+        if not node or not node:IsA("TextLabel") then return nil end
+        return singleLine(node.RichText and node.ContentText or node.Text)
+    end
+
+    -- Reads "current / required", such as "Level 25/25" or "1.2K / 5K"
+    local function isReady(text)
+        local have, need = text:match("([%d%.,]+%a*)%s*/%s*([%d%.,]+%a*)")
+        have, need = have and numeric(have), need and numeric(need)
+        return have ~= nil and need ~= nil and have >= need
+    end
+
+    toggle(rebirth, "Auto Rebirth", false, function(value)
+        token = token + 1
+        local run = token
+        if not value then
+            status("Inactive")
+            return
+        end
+
+        local node = game:GetService("ReplicatedStorage"):FindFirstChild("Remotes")
+        node = node and node:FindFirstChild("Events")
+        local remote = node and node:FindFirstChild("RebirthRemote")
+        if not remote then
+            notify("rebirth-missing", "Auto Rebirth", "RebirthRemote not found.", true)
+            return false
+        end
+
+        task.spawn(function()
+            while run == token and running() do
+                local text = readLabel()
+                status(text or "LevelLabel not found")
+                if text and isReady(text) then
+                    remote:FireServer()
+                    task.wait(1)
+                end
+                task.wait(0.5)
+            end
+        end)
+    end)
+    status = row(rebirth, "Rebirth progress", "Inactive", true)
+end
+
 -- 13 — Win Lanes Interface
 -- Win amounts for every world and lane
 do
